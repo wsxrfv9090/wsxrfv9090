@@ -1,0 +1,51 @@
+name: Update Commits Over Time Chart
+
+on:
+  schedule:
+    # Daily at 06:00 UTC
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+  push:
+    branches:
+      - master
+    paths:
+      - "scripts/generate_commits_chart.py"
+      - ".github/workflows/update-commits-chart.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-commits-chart
+  cancel-in-progress: true
+
+jobs:
+  update-chart:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Generate commits-over-time charts
+        env:
+          COMMITS_TOKEN: ${{ secrets.COMMITS_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_USERNAME: ${{ github.repository_owner }}
+        run: python3 scripts/generate_commits_chart.py --output-dir assets
+
+      - name: Commit updated charts if changed
+        run: |
+          if [ -n "$(git status --porcelain assets/)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add assets/commits-over-time-light.svg assets/commits-over-time-dark.svg
+            git commit -m "chore: update commits over time chart"
+            git push
+          else
+            echo "No chart changes to commit."
+          fi
